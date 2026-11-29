@@ -7,7 +7,8 @@ A task changes code; these decide which code is worth changing.
 business/
 ├── ideas/<idea>/            /idea <idea> [--investor-material]
 │   ├── brief.md             product-lens Mode 1, gut - the founder's call, assumptions marked
-│   └── investor/            investor-materials: facts.md first, then one-pager.md, deck-outline.md
+│   └── investor/            investor-materials: facts.md first, then one-pager.md, deck-outline.md,
+│                            and investor-outreach: outreach.md
 ├── branding/                /brand
 │   ├── state.json           brand-discovery's checkpoint
 │   ├── modules/             10_purpose-why.md … 90_SYNTHESIS.md (the brandbook)
@@ -17,15 +18,23 @@ business/
 │   ├── scan.md              market-research: size, demand, trends, customers
 │   ├── compete/             scope.md -> cards/<competitor>.md -> report.md
 │   └── brief.md             scan + compete in one market brief
-└── decide.md                /decide - go / no-go with evidence, ICE-ranked
+├── decide.md                /decide - go / no-go with evidence, ICE-ranked
+└── launch/<idea>/           /launch, for a go idea - marketing-campaign
+    ├── positioning.md       angle, core benefit, tone - every file below reads it
+    ├── landing-page.md      email-sequence.md, ads.md, video-scripts.md, calendar.md
+    ├── social.md            content-engine: platform-native posts
+    ├── articles/<slug>.md   article-writing: long-form pieces
+    └── review.md            the quality gate over all of it
 ```
 
 The flow, and where it meets development:
 
 ```
 /idea  ->  /brand  ->  /market  ->  /decide  --go-->  /plan-prd <idea> from branch <ref>
- gut        who we      the          evidence           a task: Gate 1, build, Gate 2, /pr
-            are         evidence     + ranking
+ gut        who we      the          evidence     |     a task: Gate 1, build, Gate 2, /pr
+            are         evidence     + ranking    |
+                                                  +->  /launch <idea>
+                                                       drafts the campaign - never sends
 ```
 
 `/brand` and `/market` are project-wide - one brand, one market picture - and every

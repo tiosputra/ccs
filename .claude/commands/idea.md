@@ -20,6 +20,7 @@ written down well enough to be judged:
 /market    business/marketing/                 the evidence
 /decide    business/decide.md                  go / no-go with evidence, ranked
    go  ->  /plan-prd                           the idea becomes a task
+   go  ->  /launch                             the campaign that announces it
 ```
 
 The result above lists the ideas that already exist, with the verdict each brief
@@ -117,6 +118,7 @@ Load `investor-materials`. Write into `business/ideas/<idea>/investor/`:
 | `facts.md` | The source of truth, written **first**: problem, customer, market, model, traction, team, ask, use of funds — each a value or `Assumption — …`. Every other file reads its numbers from here |
 | `one-pager.md` | The one-pager / memo |
 | `deck-outline.md` | The 12-slide flow, one section per slide, speaker line and the fact each slide rests on |
+| `outreach.md` | Written **last**, by `investor-outreach`: cold email, warm-intro blurb, follow-up cadence |
 
 Never invent traction, revenue, a raise size or team credentials the founder did not
 state: those stay assumptions in `facts.md` and are flagged on the slide that needs
@@ -125,6 +127,11 @@ estimating; if `business/branding/voice.md` exists, write in that voice.
 
 A rendered HTML deck is a separate ask. Offer it; on a yes, load `frontend-slides` and
 write `deck.html` in the same directory.
+
+Last, load `investor-outreach` and write `outreach.md` in the same directory: a cold email,
+a warm-intro request with its forwardable blurb, and the follow-up cadence. Every number
+comes from `facts.md`. Investors and funds come from the founder; with none named, leave
+the personalization slots marked `TODO — who and why them` instead of guessing.
 
 ### 6. Report
 

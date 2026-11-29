@@ -243,7 +243,8 @@ source material the whole project shares (a BRD, a design handoff), which nothin
 a task produces belongs in; and `business/`, below.
 
 **The business pipelines are not tasks.** `/idea`, `/brand`, `/market` and
-`/decide` decide what is worth building and write only into `business/`: no
+`/decide` decide what is worth building, `/launch` drafts how a go idea is
+announced, and all of them write only into `business/` and send nothing: no
 branch, no gates, no working directory. They follow the same split as everything
 else - `business.sh` decides the layout and prints what exists, how old it is and
 what is stale; the commands judge what to do next. Their file names are fixed the

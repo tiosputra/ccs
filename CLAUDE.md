@@ -198,15 +198,16 @@ once, when the last is done.
 
 ## Business pipelines
 
-Not every piece of work is code. Four commands decide *what* is worth building, and
-write into `business/`, never into a repo:
+Not every piece of work is code. Four commands decide *what* is worth building, a
+fifth drafts how a go idea launches, and all five write into `business/`, never into a repo:
 
 | Command | Writes | Skills |
 |---|---|---|
-| `/idea <idea> [--investor-material]` | `business/ideas/<idea>/brief.md` (+ `investor/`) | `product-lens` Mode 1, gut · `investor-materials`, `frontend-slides` |
+| `/idea <idea> [--investor-material]` | `business/ideas/<idea>/brief.md` (+ `investor/`) | `product-lens` Mode 1, gut · `investor-materials`, `investor-outreach`, `frontend-slides` |
 | `/brand [discover\|voice\|status]` | `business/branding/` | `brand-discovery`, `brand-voice` |
 | `/market [scan\|compete\|report]` | `business/marketing/` | `market-research` · `competitive-platform-analysis` -> `benchmark-methodology` -> `competitive-report-structure` |
 | `/decide [idea]` | `business/decide.md` | `product-lens` Mode 1 with evidence + Mode 4 |
+| `/launch <idea> [plan\|copy\|social\|article\|review]` | `business/launch/<idea>/` | `marketing-campaign` · `content-engine`, `article-writing` |
 
 They are **not tasks**: no `task.sh`, no branch, no gates, and they never write under
 `tasks/`, `repos/` or `project/`. Each command with no argument reports where its
@@ -215,7 +216,8 @@ decided. `business/README.md` maps the files.
 
 The two sides meet in one place. A `go` in `business/decide.md` is a recommendation;
 the user turns it into a task by typing `/plan-prd`, which reads the idea's brief and
-the decision before asking its framing questions. No business command starts a task.
+the decision before asking its framing questions. No business command starts a task,
+and none publishes or sends anything: `/launch` drafts, the user posts.
 
 ## One session, one task
 

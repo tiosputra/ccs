@@ -11,12 +11,13 @@ A Claude Code setup that sits beside the repos you work on. It runs two kinds of
 | | Business work | Development work |
 |---|---|---|
 | Question | *Is this worth building?* | *Build it.* |
-| Commands | `/idea` → `/brand` → `/market` → `/decide` | `/plan-prd` → `/pr` |
+| Commands | `/idea` → `/brand` → `/market` → `/decide` → `/launch` | `/plan-prd` → `/pr` |
 | Writes to | `business/` | the repos, plus `tasks/<date>_<task>/` |
 | Touches code? | Never | Yes, on a task branch |
 | Stops to ask you | when a step needs your answer | at exactly two gates |
 
 The two meet at one point: a **go** from `/decide` is what you hand to `/plan-prd`.
+The same go unlocks `/launch`, which drafts the campaign while the product is built.
 
 ```
 /idea ─► /brand ─► /market ─► /decide ──go──► /plan-prd ─► [Gate 1] ─► build ─► [Gate 2] ─► /pr
@@ -34,7 +35,7 @@ repos/<repo>/          your checkouts; a task works here, on its branch
 spaces/<task>/<repo>/  worktrees, only for tasks started with --space
 tasks/<date>_<task>/   everything written about one task: prd.md, plan.md, testing.md, log.md
 project/               the product spec and briefs every task reads
-business/              ideas/, branding/, marketing/, decide.md
+business/              ideas/, branding/, marketing/, decide.md, launch/
 release/               deployment notes
 ```
 
@@ -104,6 +105,22 @@ survivors by impact × confidence ÷ effort.
 - It recommends `/plan-prd <top idea> from branch <ref>` but never runs it. You start
   development.
 
+### `/launch <idea> [status | plan | copy [type] | social | article [topic] | review]`
+
+Drafts the launch campaign for one idea `/decide` called **go**, in
+`business/launch/<idea>/`. It builds on what already exists: the brandbook's
+positioning, the voice profile and the market brief. It drafts only. Nothing is
+posted, scheduled or sent.
+
+| Run | What it does | Writes |
+|---|---|---|
+| `/launch <idea>` | Shows what exists, what is out of date, and the next step | — |
+| `/launch <idea> plan` | Locks the campaign angle, core benefit and tone, then **stops so you approve the angle** | `positioning.md` |
+| `/launch <idea> copy [type]` | Landing page, email sequence, ads, video scripts, content calendar, in that order. A type writes just that one | one `.md` per deliverable |
+| `/launch <idea> social` | Platform-native posts for X, LinkedIn and the rest | `social.md` |
+| `/launch <idea> article [topic]` | One long-form piece in the brand voice | `articles/<slug>.md` |
+| `/launch <idea> review` | Runs the quality gate over every file: claims, CTAs, cross-channel mismatches | `review.md` |
+
 ## Development commands
 
 ### `/plan-prd <idea> from branch <ref> [--space]`
@@ -169,7 +186,8 @@ call the right ones. Worth knowing they exist:
 
 | Area | Skills |
 |---|---|
-| Product and business | `product-lens`, `product-capability`, `investor-materials`, `frontend-slides`, `market-research`, `competitive-platform-analysis`, `benchmark-methodology`, `competitive-report-structure`, `brand-discovery`, `brand-voice` |
+| Product and business | `product-lens`, `product-capability`, `investor-materials`, `investor-outreach`, `frontend-slides`, `market-research`, `competitive-platform-analysis`, `benchmark-methodology`, `competitive-report-structure`, `brand-discovery`, `brand-voice` |
+| Launch and content | `marketing-campaign`, `content-engine`, `article-writing` |
 | Building | `tdd-workflow`, `contract-first`, `logging`, `api-design`, and patterns for Go, Flutter/Dart, React, Postgres |
 | UI | `design-system`, `liquid-glass-design` |
 | Checking | `e2e-testing`, `verification-loop`, `browser-qa`, `canary-watch` (after a deploy) |

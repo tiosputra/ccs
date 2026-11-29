@@ -520,10 +520,10 @@ check_business() {
     [ -e "$entry" ] || continue
     name="$(basename "$entry")"
     case "$name" in
-      README.md|ideas|branding|marketing|decide.md) ;;
+      README.md|ideas|branding|marketing|decide.md|launch) ;;
       decide[-_.]*) finding med business "business/$name looks like a renamed copy of decide.md - /decide keeps its history inside that file"
                     bad=$((bad + 1)) ;;
-      *) finding med business "business/$name is outside the layout - ideas/, branding/, marketing/ and decide.md are all a command reads"
+      *) finding med business "business/$name is outside the layout - ideas/, branding/, marketing/, decide.md and launch/ are all a command reads"
          bad=$((bad + 1)) ;;
     esac
   done
@@ -551,7 +551,23 @@ check_business() {
          bad=$((bad + 1)) ;;
     esac
   done
-  [ "$bad" -eq 0 ] && ok business "business/ holds only what /idea, /brand, /market and /decide write, under their fixed names"
+  for entry in "$B"/launch/*; do
+    [ -e "$entry" ] || continue
+    name="$(basename "$entry")"
+    if [ ! -d "$entry" ] || [ ! -d "$B/ideas/$name" ]; then
+      finding med business "business/launch/$name has no matching business/ideas/$name - /launch writes launch/<idea>/ for an idea that exists"
+      bad=$((bad + 1)); continue
+    fi
+    for f in "$entry"/*; do
+      [ -e "$f" ] || continue
+      case "$(basename "$f")" in
+        positioning.md|landing-page.md|email-sequence.md|ads.md|video-scripts.md|calendar.md|social.md|articles|review.md) ;;
+        *) finding med business "business/launch/$name/$(basename "$f") is outside the layout - business/README.md lists what /launch writes"
+           bad=$((bad + 1)) ;;
+      esac
+    done
+  done
+  [ "$bad" -eq 0 ] && ok business "business/ holds only what /idea, /brand, /market, /decide and /launch write, under their fixed names"
 }
 
 check_notes() {

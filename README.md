@@ -47,15 +47,16 @@ experiment, with no stashing and no `git checkout` whiplash between them.
 │   ├── ideas/<idea>/           /idea - brief.md, investor/
 │   ├── branding/               /brand - the interview modules, brandbook, voice profile
 │   ├── marketing/              /market - scan, competitive benchmark, market brief
-│   └── decide.md               /decide - go / no-go with evidence, ranked
+│   ├── decide.md               /decide - go / no-go with evidence, ranked
+│   └── launch/<idea>/          /launch - positioning, campaign copy, social, articles
 │
 ├── release/                deployment notes, one per release
 │
 ├── .claude/
 │   ├── commands/           /plan-prd, /plan, /task, /pr, /ccs, /learn, /graph, /deployment-notes,
-│   │                       /idea, /brand, /market, /decide
+│   │                       /idea, /brand, /market, /decide, /launch
 │   ├── skills/             tdd-workflow, logging, ccs-conventions, the pattern skills,
-│   │                       the product, brand and market skills
+│   │                       the product, brand, market and launch skills
 │   ├── learned/            per-repo facts a skill learned - gitignored, see /learn
 │   ├── state/              which tasks are open on this machine - gitignored
 │   ├── agents/             the reviewers, tdd-guide, build resolvers run by hand
@@ -159,7 +160,8 @@ They write into `business/`, never into a repo, and none of them starts a task:
 /idea focus-buddy --investor-material
 <describe the idea on the lines below>
       |   product-lens, gut       -> business/ideas/focus-buddy/brief.md   (verdict: go / no-go / not yet)
-      |   investor-materials      -> business/ideas/focus-buddy/investor/  (only with the flag)
+      |   investor-materials      -> business/ideas/focus-buddy/investor/  (only with the flag,
+      |   investor-outreach                                                 outreach drafts too)
       |
 /brand discover | voice          -> business/branding/   one brand, interviewed module by module
 /market scan | compete | report  -> business/marketing/  size and demand, competitors benchmarked, one brief
@@ -167,6 +169,8 @@ They write into `business/`, never into a repo, and none of them starts a task:
 /decide                          -> business/decide.md   every idea re-judged with the evidence, ICE-ranked
       |
    go  ->  /plan-prd <idea> from branch <ref>          the idea becomes a task
+   go  ->  /launch <idea> plan | copy | social | article | review
+                                 -> business/launch/<idea>/  the campaign, drafted - never sent
 ```
 
 `/brand` and `/market` with no argument say where that pipeline stands and what
