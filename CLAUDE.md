@@ -46,6 +46,11 @@ to for good.
 Commit when the work is done and reviewed, as part of `/pr`. Do not scatter checkpoint
 commits through an implementation run.
 
+The one exception is an **epic run** (`/build-epic`): it commits each milestone
+locally once that milestone is green and reviewed, so a run many hours long can
+resume from the last commit. It never pushes; `/pr` still pushes and opens the PR,
+after Gate 2.
+
 ## Reference-only repos
 
 Some checkouts are here to be **read**, not worked on — a mobile client you
@@ -103,7 +108,8 @@ the same for every repo:
   `api-contract.md` and `testing.md` are still written, because they belong to the
   task rather than to any one repo. An `AGENTS.md` that says not to write a file
   unless asked is satisfied here: running `/plan-prd` or `/plan` is the asking.
-- Committing and the pull request stay with `/pr`.
+- Committing and the pull request stay with `/pr` (an epic run's per-milestone
+  local commits aside).
 
 Editing a repo's `AGENTS.md` is itself a change to that repo: it happens in a
 task's working directory and ships through `/pr`, like any other change. If a rule
@@ -127,6 +133,7 @@ the same thing in this workspace. Everything under `.claude/` calls it a
 | TDD evidence | `tasks/<YYYY-MM-DD>_<task>/testing.md` — one section per repo |
 | Log | `tasks/<YYYY-MM-DD>_<task>/log.md` — working log via `/save-session` while open, wrap-up at `/task finish` |
 | Supporting files | `tasks/<YYYY-MM-DD>_<task>/<name>` — anything else the task produces |
+| Epic (a `/build-epic` task) | `epic.md`, `prds/<id>-<slug>.md`, `queue.json`, `NOTES.md`, `plans/<id>-m<n>.md`, `evidence/<id>-m<n>.md` in the same directory, instead of `prd.md` and `plan.md` |
 | Pull request | one per repo in the task, branch `<prefix>/<task>` -> the source branch |
 
 Pick the task name once, in kebab-case, at `/plan-prd` (or at `/task start`) and
@@ -195,6 +202,18 @@ Never pass a gate on your own. Between them, run without stopping to ask permiss
 each step - the confirmation at Gate 1 covers the whole build, every milestone in the
 PRD. Finishing one milestone is not a gate: the run goes on to the next, and Gate 2 comes
 once, when the last is done.
+
+### An epic: many PRDs, the same two gates
+
+`/build-epic <epic> from branch <ref>` builds a folder of PRDs that are already
+written, as **one task** - one branch, one PR per repo. Gate 1 approves the whole
+queue, and Gate 2 comes when nothing buildable is left. In between, the session is a
+coordinator and builds nothing itself: each milestone goes to a fresh `epic-builder`
+agent, the session runs the checks itself, fresh reviewers read the diff, and the
+milestone is committed locally. `epic.sh` keeps the queue, so a crashed or compacted
+session resumes with `/build-epic <epic>`. A milestone that cannot go green in two
+fix rounds is set aside (stashed, never discarded), and only it and the PRDs that
+depend on it wait.
 
 ## Business pipelines
 

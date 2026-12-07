@@ -25,6 +25,8 @@
       "Bash(bash -n .claude/scripts/graph.sh)",
       "Bash(.claude/scripts/business.sh:*)",
       "Bash(bash -n .claude/scripts/business.sh)",
+      "Bash(.claude/scripts/epic.sh:*)",
+      "Bash(bash -n .claude/scripts/epic.sh)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",

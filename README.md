@@ -53,13 +53,13 @@ experiment, with no stashing and no `git checkout` whiplash between them.
 ├── release/                deployment notes, one per release
 │
 ├── .claude/
-│   ├── commands/           /plan-prd, /plan, /task, /pr, /ccs, /learn, /graph, /deployment-notes,
+│   ├── commands/           /plan-prd, /build-epic, /plan, /task, /pr, /ccs, /learn, /graph, /deployment-notes,
 │   │                       /idea, /brand, /market, /decide, /launch
 │   ├── skills/             tdd-workflow, logging, ccs-conventions, the pattern skills,
 │   │                       the product, brand, market and launch skills
 │   ├── learned/            per-repo facts a skill learned - gitignored, see /learn
 │   ├── state/              which tasks are open on this machine - gitignored
-│   ├── agents/             the reviewers, tdd-guide, build resolvers run by hand
+│   ├── agents/             the reviewers, tdd-guide, epic-builder, build resolvers run by hand
 │   ├── ccs-notes.md        friction found while running tasks
 │   └── scripts/
 │       ├── task.sh         starts, locates, reports on and finishes tasks
@@ -67,6 +67,7 @@ experiment, with no stashing and no `git checkout` whiplash between them.
 │       ├── ccs.sh          checks the workspace system itself
 │       ├── learn.sh        which learned facts exist, and whether they are stale
 │       ├── business.sh     what the business pipelines have written, and what is stale
+│       ├── epic.sh         a /build-epic run's queue: what is next, complete, blocked
 │       └── graph.sh        code-review-graph graphs, kept outside the repos they describe
 ```
 
@@ -150,6 +151,34 @@ Those two stops are the whole point: you read the requirements before a branch
 exists, and you see the finished work before anything is pushed.
 
 `/plan`, `/task`, and `/pr` all still work standalone if you want a single step.
+
+### Many PRDs at once: an epic
+
+When an epic is already split into clean PRDs - a dozen, or thirty - `/build-epic`
+builds all of them on one task, unattended, with the same two stops:
+
+```
+/build-epic shop-revamp from branch origin/main --prds ~/epics/shop-revamp/
+      |   tasks/<date>_shop-revamp/prds/01-....md ... 28-....md, queue.json via epic.sh
+ [GATE 1]  you approve the queue: order, dependencies, milestone tables, the branch
+      |
+      |   task.sh start shop-revamp ...      one branch in every repo
+      |   loop, for every milestone of every PRD, in order:
+      |     epic-builder (fresh agent)  -> plan + tdd-workflow
+      |     the session runs build and tests itself
+      |     reviewers by language (small low-risk diffs: the session reads it)
+      |     local commit, epic.sh mark ... complete, NOTES.md for the next builder
+      |   red after two fix rounds -> stashed, marked blocked, dependents skipped
+      |
+ [GATE 2]  nothing buildable left: what is done, what is blocked and why
+      |
+    /pr     push <prefix>/shop-revamp, one PR per repo
+```
+
+The session only coordinates, so its context lasts the whole run; the queue is on
+disk, so `/build-epic shop-revamp` resumes after a crash. Each PRD needs
+`/plan-prd`'s milestones table; one without gets a table written at Gate 1, for
+you to check.
 
 ## The business flow
 

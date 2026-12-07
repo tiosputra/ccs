@@ -113,6 +113,13 @@ ls -d tasks/*_<task>/          # the date prefix is the day the task opened
 - `tasks/<date>_<task>/testing.md` — the RED/GREEN evidence, one section per repo
 - `tasks/<date>_<task>/api-contract.md` — what consumers see change, if the task changed a boundary
 
+An **epic** (`/build-epic`) has `epic.md`, `prds/*.md` and `plans/<id>-m<n>.md`
+instead of one PRD and plan, and its milestones are already committed, one local
+commit each. `.claude/scripts/epic.sh status <epic>` lists them. Build the Summary from
+`epic.md` and the PRD titles, the Changes from that status (complete milestones, grouped
+by PRD), and name every blocked milestone and its reason under Changes as **not in
+this PR**. Phase 3 commits only what is still uncommitted, if anything.
+
 These are workspace files, not repo files: read them from the workspace root, never from
 inside the working directory, and never stage them. The evidence in particular **does not travel
 with the PR** — no reviewer can open `testing.md` from GitHub — so the PR body's Testing

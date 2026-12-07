@@ -11,7 +11,7 @@ A Claude Code setup that sits beside the repos you work on. It runs two kinds of
 | | Business work | Development work |
 |---|---|---|
 | Question | *Is this worth building?* | *Build it.* |
-| Commands | `/idea` → `/brand` → `/market` → `/decide` → `/launch` | `/plan-prd` → `/pr` |
+| Commands | `/idea` → `/brand` → `/market` → `/decide` → `/launch` | `/plan-prd` (or `/build-epic`) → `/pr` |
 | Writes to | `business/` | the repos, plus `tasks/<date>_<task>/` |
 | Touches code? | Never | Yes, on a task branch |
 | Stops to ask you | when a step needs your answer | at exactly two gates |
@@ -138,6 +138,24 @@ The main command. It runs a whole task, stopping twice:
 
 The source branch is required and never guessed. `--space` gives the task its own
 worktrees instead of working in `repos/`.
+
+### `/build-epic <epic> from branch <ref> [--space] [--prds <folder>]`
+
+`/plan-prd` for many PRDs at once, unattended. The PRDs are already written; this
+builds them all on one task, in order:
+
+1. Copies the PRDs into `tasks/<date>_<epic>/prds/`, builds the queue, and checks
+   every PRD has a milestones table (writing one where it is missing). **Gate 1:**
+   you approve the queue, the order and the branch.
+2. Then, milestone by milestone, without stopping: a fresh agent builds it
+   test-first, the session runs the tests itself, reviewers read the diff, and it is
+   committed locally. A milestone still red after two fix rounds is set aside and
+   its dependents skipped; the rest carries on.
+3. **Gate 2:** nothing buildable is left. It reports what was built and what is
+   blocked. You confirm, then run `/pr`.
+
+`/build-epic <epic>` with no branch resumes a run where it stopped. Leave it in auto
+mode, on a machine that will not sleep - one permission prompt stalls the night.
 
 ### `/pr [task] [base] [--draft]`
 
