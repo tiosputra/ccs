@@ -19,6 +19,14 @@
 #     branch<TAB><branch>
 #     created<TAB><utc timestamp>
 #     base<TAB><repo><TAB><ref><TAB><sha>      one line per repo
+#     port<TAB><repo><TAB><slug><TAB><ref><TAB><sha><TAB><branch>
+#                                               one line per port (task.sh port)
+#
+# A port carries the task's commits onto another base - the same change opened
+# again against dev or a release branch. It belongs to the task, not to a task of
+# its own: a worktree at spaces/<task>/<repo>@<slug>, whatever the task's
+# isolation, on branch <task branch>--<slug>. The `@` keeps it out of
+# task_repos, and the `--` keeps the branch from colliding with any task name.
 #
 # A space made before this file existed kept its metadata at
 # spaces/<task>/.space in the same format, minus the isolation line. It is read
@@ -75,7 +83,11 @@ task_repos() {
     meta="$(task_meta "$1" 2>/dev/null)" && awk -F'\t' '$1=="base" {print $2}' "$meta"
     if [ "$(task_isolation "$1")" = space ]; then
       for d in "$TL_SPACES/$1"/*/; do
-        [ -e "$d/.git" ] && basename "$d"
+        # A port's worktree (<repo>@<slug>) is not a repo of the task. An `if`,
+        # not `&&`: a false test as a loop's last command fails the whole
+        # function under `set -e`, and a finish then exits 1 with no message.
+        case "$(basename "$d")" in *@*) continue ;; esac
+        if [ -e "$d/.git" ]; then basename "$d"; fi
       done
     fi
   } | awk 'NF && !seen[$0]++'
@@ -100,6 +112,31 @@ task_base() {
   local meta
   meta="$(task_meta "$1" 2>/dev/null)" || return 1
   awk -F'\t' -v r="$2" '$1=="base" && $2==r {print $3 "\t" $4; found=1; exit} END {exit !found}' "$meta"
+}
+
+# port_slug <ref> - the short name of a port's target: origin/release/m5.3 ->
+# release-m5.3. It names the port's worktree and the tail of its branch.
+port_slug() {
+  local r="${1#origin/}"
+  r="${r#refs/heads/}"
+  printf '%s\n' "${r//\//-}"
+}
+
+# task_ports <task> - one line per port: repo<TAB>slug<TAB>ref<TAB>sha<TAB>branch.
+task_ports() {
+  local meta
+  meta="$(task_meta "$1" 2>/dev/null)" || return 0
+  awk -F'\t' -v OFS='\t' '$1=="port" {print $2, $3, $4, $5, $6}' "$meta"
+}
+
+# task_port <task> <repo> <slug> - that port's line, as task_ports prints it.
+task_port() {
+  task_ports "$1" | awk -F'\t' -v r="$2" -v s="$3" '$1==r && $2==s {print; found=1; exit} END {exit !found}'
+}
+
+# task_port_dir <task> <repo> <slug> - absolute path of a port's worktree.
+task_port_dir() {
+  printf '%s\n' "$TL_SPACES/$1/$2@$3"
 }
 
 # task_names - every task this machine has open, one per line.

@@ -1,6 +1,6 @@
 ---
 description: "Stage, commit, push and open a pull request for a task — one PR per repo, based on the branch the task started from"
-argument-hint: "[task] [base-branch] [--draft]"
+argument-hint: "[task] [base-branch] [--onto <slug>] [--draft]"
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 
@@ -13,6 +13,7 @@ command turns it into pull requests.
 
 - a **task name**, if the session isn't already working one
 - a **base branch**, overriding the branch the task started from
+- `--onto <slug>` - ship a **port** of the task instead (see *Ports* below)
 - `--draft`
 
 ---
@@ -38,6 +39,24 @@ Build the repo list: every repo in the task with `uncommitted > 0` or `unpushed 
 Repos with nothing to ship are skipped and reported as skipped. If no repo has anything,
 stop and say so — there is no PR to open.
 
+### Ports
+
+A **port** is the task's change carried onto another base by `task.sh port` - the
+dev PR beside the main one. The report gives each a `port<TAB><repo>@<slug>` block
+with `onto`, `workdir`, `branch`, `pending`, `picking`, `uncommitted`, `unpushed`
+and its own commits.
+
+- **Without `--onto`**, ship the task's repos as above and leave the ports alone.
+- **With `--onto <slug>`**, ship only the ports whose slug matches, and nothing
+  else. Each port is one more unit in the list: its `workdir` is the working
+  directory, its `branch` is the head, and its `onto` (remote prefix stripped) is
+  the PR base. A port with `pending > 0` is missing task commits - say so and run
+  `task.sh port <task> <repo> --onto <onto>` first. One with a `picking` line has
+  a cherry-pick stopped half way: stop and report it.
+
+A port's commits already exist - Phase 3 commits only what is still uncommitted
+there, usually a conflict fix-up or nothing.
+
 Everything from here runs **once per repo in that list**, from inside that repo's
 `workdir` — the report prints it, and so does `task.sh where <task> <repo>`. For an
 in-place task it is `repos/<repo>`. Push only the task branch: work reaches the base
@@ -51,7 +70,7 @@ Per repo:
 
 | Check | Condition | Action if failed |
 |---|---|---|
-| On the task's branch | `git branch --show-current` = `<prefix>/<task>` | Stop: report the actual branch, do not switch |
+| On the task's branch | `git branch --show-current` = `<prefix>/<task>` (for a port: the port block's `branch`) | Stop: report the actual branch, do not switch |
 | Base branch exists | `git rev-parse --verify origin/<base>` succeeds | Stop: name the missing ref |
 | Not based on itself | Current branch ≠ base | Stop: "branch and base are the same" |
 | No existing PR | `gh pr list --head <branch> --json number` is empty | Report the existing PR number; push to it instead of creating a second |
@@ -287,6 +306,15 @@ gh pr edit <number> --body "<body with sibling PR links>"
 
 Say in each body which repo the PR belongs to and which order they should merge in, if
 order matters.
+
+### Ports
+
+A port's PR is the same change against another base. Title it like the task's
+PR with the base appended - `fix(promo): cap discount (-> dev)` - and build the
+body from the same artifacts, plus what differs on that base: conflicts resolved
+and why, and any test failure shown to be pre-existing there. In **Related**, link
+the task's PR for that repo, and edit that PR's body to link back, so each review
+sees the other.
 
 ---
 

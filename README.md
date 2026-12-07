@@ -62,7 +62,8 @@ experiment, with no stashing and no `git checkout` whiplash between them.
 │   ├── agents/             the reviewers, tdd-guide, epic-builder, build resolvers run by hand
 │   ├── ccs-notes.md        friction found while running tasks
 │   └── scripts/
-│       ├── task.sh         starts, locates, reports on and finishes tasks
+│       ├── task.sh         starts, locates, ports, reports on and finishes tasks
+│       ├── sync.sh         merges one base branch into another, outside any task
 │       ├── tasklib.sh      where a task's work lives - the one place that knows
 │       ├── ccs.sh          checks the workspace system itself
 │       ├── learn.sh        which learned facts exist, and whether they are stale
@@ -234,7 +235,7 @@ Nothing needs to know which one a task uses: every command asks
 ## Everyday use
 
 Everything task-related goes through one command:
-`/task start | finish | list | where | repos | config`.
+`/task start | port | finish | list | where | repos | config`.
 
 Start a task in place, in two repos, off a release branch:
 
@@ -266,6 +267,24 @@ See which repos are checked out at all, and what your settings resolve to:
 /task repos
 /task config
 ```
+
+The same change against a second base — the main PR plus one to `dev`, or a fix
+a release branch needs too — is a **port** of the task, not a new task. Once `/pr`
+has committed the work:
+
+```
+/task port hotfix-payment api --onto origin/dev    worktree spaces/hotfix-payment/api@dev
+/pr hotfix-payment --onto dev                      its PR, linked to the main one
+```
+
+The port cherry-picks the task's own commits (with `-x`) onto the other base and
+stops on a conflict for you to resolve there. Run `port` again after review fixes
+and it carries only what is missing. Its notes go in the task's `log.md`, and
+`/task finish` releases it with the rest.
+
+Merging whole branches — `main` into `dev`, a release into the next — belongs to
+no task. `/sync main dev api` does it in a throwaway worktree under `tmp/sync/`,
+opens the PR, and leaves one line in `release/syncs.md`.
 
 Stop for the day, or before the context fills, and pick it up in a fresh session.
 `/save-session` writes where the task stands — next step, what failed and why,

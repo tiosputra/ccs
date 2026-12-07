@@ -157,10 +157,11 @@ builds them all on one task, in order:
 `/build-epic <epic>` with no branch resumes a run where it stopped. Leave it in auto
 mode, on a machine that will not sleep - one permission prompt stalls the night.
 
-### `/pr [task] [base] [--draft]`
+### `/pr [task] [base] [--onto <slug>] [--draft]`
 
 Stages, commits, pushes and opens **one pull request per repo** in the task, each
-against the branch the task started from.
+against the branch the task started from. `--onto dev` opens the PR for the
+task's port to `dev` instead (see `/task port`).
 
 ### `/plan [description | tasks/<date>_<task>/prd.md]`
 
@@ -176,6 +177,7 @@ Manages a task's working directories by hand.
 | `/task start <task> <repos> --from <ref> [--space]` | Starts a task: switches each repo to the task branch, or makes worktrees |
 | `/task list` | Lists open tasks, and whether any repo has uncommitted changes |
 | `/task where <task> [repo]` | Shows where a task's files are |
+| `/task port <task> <repos> --onto <ref>` | The same change against a second base (PR to main *and* dev): cherry-picks the task's commits onto that base in a worktree inside the task. Never a new task |
 | `/task finish <task>` | Writes the wrap-up into `log.md`, then releases the repos. It refuses while there are uncommitted changes |
 | `/task repos` | Lists which repos are checked out |
 | `/task config` | Shows your branch prefix and other per-machine settings, and where each came from |
@@ -192,6 +194,7 @@ log.
 | Command | Does |
 |---|---|
 | `/deployment-notes <name>` + one line per service | Compares each service's feature branch to its target, then writes developer notes (what to prepare, deploy order, rollback, what to watch), an operations note (admin panel, sheets, WhatsApp, email, alerts) and a QA release note |
+| `/sync <from> <into> <repos>` | Merges one branch into another (main into dev, a release into the next) in a throwaway worktree, opens the PR, and logs one line in `release/syncs.md`. Not a task |
 | `/graph [build \| review \| run …]` | Builds code graphs of the repos, and shows what a task's change touches |
 | `/learn <skill> <repo>` | Records once how a repo does something a skill covers (its logger, its test command), so later sessions read the note instead of re-scanning |
 | `/ccs` | Health check of the workspace system itself; proposes one fix |

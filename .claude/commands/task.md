@@ -1,6 +1,6 @@
 ---
 description: Start, list, locate or finish a task across one or more repos - in place by default, or in a worktree space with --space
-argument-hint: start <task> [repos] [--from <ref>] [--space] | finish <task> [--force] | list | where <task> [repo] | repos | config
+argument-hint: start <task> [repos] [--from <ref>] [--space] | port <task> [repos] --onto <ref> | finish <task> [--force] | list | where <task> [repo] | repos | config
 allowed-tools: Bash(.claude/scripts/task.sh:*), Read, Write
 ---
 
@@ -62,6 +62,7 @@ repo is reference-only and let the user decide.
 /task start hotfix-payment api --from api=origin/release-2
 /task list
 /task where fix-promo api
+/task port fix-promo api --onto origin/dev
 /task repos
 /task config
 /task finish fix-promo
@@ -77,6 +78,25 @@ one ref for everything, or `repo=ref` pairs to differ per repo. The script has a
 default, but an agent must never choose it silently: if the user did not say
 where the task branches from, ask before starting it. The result always prints
 the base and commit it actually used, so check it matches what you intended.
+
+### Ports: the same change, opened against another base
+
+When a task's change must also land on a second base - "PR to main **and** dev",
+a fix that a release branch needs too - that is a **port of the task**, never a
+new task. `port` makes a worktree `spaces/<task>/<repo>@<slug>` (whatever the
+task's isolation) on branch `<task branch>--<slug>`, from the other base, and
+cherry-picks the task's own commits onto it with `-x`. `<slug>` is the base's
+name with slashes as dashes: `origin/dev` -> `dev`, `origin/release/m5.3` ->
+`release-m5.3`. The port is recorded in the task's metadata, `task.sh where <task>
+<repo>@<slug>` finds it, `/pr <task> --onto <slug>` opens its PR, its notes go in
+the task's own `log.md`, and `/task finish` releases it with the rest.
+
+Only commits travel: port after `/pr` has committed the task's work. Running
+`port` again later carries just the commits the port is still missing, so review
+fixes made on the task branch follow it the same way.
+
+A whole branch merged into another - `main` into `dev`, a release into the next -
+is not a port and not a task either. That is `/sync`.
 
 ## Your job
 
@@ -107,6 +127,31 @@ task name throughout:
 /plan tasks/<date>_<task>/prd.md     -> tasks/<date>_<task>/plan.md
 tdd-workflow <plan path>            -> implementation in each repo's working directory
 ```
+
+### mode: port - the port has been made
+
+Report per repo: the port's worktree and branch, and how many commits were
+carried - or that it already carried everything.
+
+A `conflict<TAB><repo><TAB><commit><TAB><dir>` line means the cherry-pick stopped
+there. Resolve it in that directory against the other base's code: the port's
+job is the task's behaviour on that base, not the task's lines, so read why the
+bases differ before choosing. If the answer is not clear from the code, stop and
+ask. Then `git add` and `git cherry-pick --continue` in that directory, and run
+`task.sh port` again for anything after it.
+
+Then verify the port the way the task was verified - build and the relevant tests
+in the port's worktree. A failure that also fails on plain `<onto>` is
+pre-existing: show that and leave it. Record what happened in the task's own
+`tasks/<date>_<task>/log.md`, under a `## Port -> <slug>` heading: what was
+carried, conflicts and how they were resolved, test results. Never in a new task
+directory.
+
+Then point at `/pr <task> --onto <slug>`. Do not push or open the PR unless the
+user asked for it in the same message.
+
+If the result refuses - no commits yet, a stopped cherry-pick, a dirty port -
+relay why and stop. Do not retry with other flags.
 
 ### mode: list - nothing else to do
 
@@ -155,6 +200,12 @@ finishing anything if either is true:
 - `unpushed` is greater than 0 - commits exist on no remote, so deleting the
   branch would destroy them.
 
+The report has a `port` block for each port as well as a `repo` block per repo;
+the same two checks apply to each, plus one more: a `picking` line means a
+cherry-pick is stopped half way. Also check each port's PR with
+`gh pr list --head <port branch> --state open`: an open port PR is not a reason
+to stop, but say so, since review fixes will need the port again.
+
 Say which repo and which condition, and let the user decide. They can push or
 stash and re-run, or pass `--force` to discard deliberately. The report's
 `force` line says whether they already did; do not pass `--force` yourself
@@ -201,6 +252,8 @@ One or two sentences of intent, in plain language.
 
 - **<repo>** - what actually changed here and why it mattered.
 - **<repo>** - same, per repo.
+- **<repo>@<slug>** - for a port: the PR it opened against which base, and how
+  conflicts were resolved. Fold in its `## Port -> <slug>` notes.
 
 ## Worth remembering
 

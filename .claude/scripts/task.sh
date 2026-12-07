@@ -12,7 +12,12 @@
 # Usage:
 #   task.sh start <task> [repos] [--from <ref>] [--space]
 #                                [--branch <name>] [--no-fetch] [--no-env] [--dry-run]
-#   task.sh where <task> [repo]     working directory, or repo<TAB>dir per repo
+#   task.sh port <task> [repos] --onto <ref> [--no-pick] [--no-fetch] [--no-env] [--dry-run]
+#                                   carry the task's commits onto another base -
+#                                   a worktree spaces/<task>/<repo>@<slug> on
+#                                   <branch>--<slug>, never a task of its own
+#   task.sh where <task> [repo]     working directory, or repo<TAB>dir per repo;
+#                                   <repo>@<slug> for a port's worktree
 #   task.sh root                    the workspace root, absolute
 #   task.sh list [task]             open tasks and the state of each repo
 #   task.sh report <task>           facts for a wrap-up summary (read-only)
@@ -32,11 +37,17 @@
 #           web=origin/main). Default: TASK_DEFAULT_BASE.
 #   --space the task works in worktrees. Without it the task works in place;
 #           nothing else - no setting, no busy repo - ever picks a space.
+#   --onto  port only: the other base the task's change is opened against. The
+#           task's own commits (base..branch, first parent) are cherry-picked
+#           with -x; a re-run carries only what the port is missing. A conflict
+#           stops there, in the port's worktree, for a session to resolve.
 #
 # Examples:
 #   task.sh start fix-promo api,web --from origin/feature/m5.1
 #   task.sh start rework-booking --from origin/develop --space
 #   task.sh where fix-promo api
+#   task.sh port fix-promo api --onto origin/dev
+#   task.sh where fix-promo api@dev
 #   task.sh finish fix-promo --delete-branch
 
 set -euo pipefail
@@ -76,7 +87,7 @@ fail() { printf '  %sx%s %s\n' "$C_RED" "$C_RESET" "$*" >&2; }
 dim()  { printf '    %s%s%s\n' "$C_DIM" "$*" "$C_RESET"; }
 die()  { printf '%serror:%s %s\n' "$C_RED$C_BOLD" "$C_RESET" "$*" >&2; exit 1; }
 
-usage() { sed -n '3,39p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '3,51p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # ----------------------------------------------------------------- repos --
 
@@ -403,6 +414,193 @@ cmd_start() {
   for repo in $repos; do dim "$repo  $(task_workdir "$task" "$repo")"; done
 }
 
+# ------------------------------------------------------------------ port --
+
+# The ref the task's own commits are read from: the local task branch, or its
+# remote copy when only that exists. Both are shared by every worktree.
+task_tip() {
+  local dir="$1" branch="$2"
+  if git -C "$dir" show-ref --verify --quiet "refs/heads/$branch"; then
+    printf '%s\n' "$branch"
+  elif git -C "$dir" show-ref --verify --quiet "refs/remotes/origin/$branch"; then
+    printf 'origin/%s\n' "$branch"
+  else
+    return 1
+  fi
+}
+
+# port_pending <task> <repo> <port branch> <port ref> - the task's commits the
+# port does not carry yet, oldest first. A task commit counts as carried when the
+# port branch has a commit with the same patch (git cherry), or one that says
+# "(cherry picked from commit <sha>)" - the -x trailer survives a conflict that
+# changed the patch. --first-parent keeps out whatever a merge of the base into
+# the task branch brought along: only the task's own commits travel.
+port_pending() {
+  local task="$1" repo="$2" pbranch="$3" pref="$4"
+  local dir="$REPOS_DIR/$repo" base sha tip c carried=""
+  base="$(task_base "$task" "$repo" 2>/dev/null)" || return 1
+  sha="${base#*	}"
+  tip="$(task_tip "$dir" "$(task_branch "$task")")" || return 1
+  if git -C "$dir" rev-parse --verify --quiet "$pbranch^{commit}" >/dev/null; then
+    carried="$(
+      git -C "$dir" log --format=%B "$pref..$pbranch" 2>/dev/null \
+        | sed -n 's/^(cherry picked from commit \([0-9a-f]*\))$/\1/p'
+      git -C "$dir" cherry "$pbranch" "$tip" "$sha" 2>/dev/null | sed -n 's/^- //p'
+    )"
+  fi
+  for c in $(git -C "$dir" rev-list --reverse --first-parent --no-merges "$sha..$tip"); do
+    case "$carried" in *"$c"*) continue ;; esac
+    printf '%s\n' "$c"
+  done
+}
+
+# A cherry-pick stopped half way - by a conflict - in this worktree.
+picking() {
+  git -C "$1" rev-parse -q --verify CHERRY_PICK_HEAD >/dev/null 2>&1
+}
+
+# One repo's port: make (or reuse) the worktree, then carry what is missing.
+port_repo() {
+  local task="$1" repo="$2" onto="$3" do_pick="$4" do_fetch="$5" do_env="$6" dry="$7"
+  local dir="$REPOS_DIR/$repo" slug branch pbranch wt how from add_args=() todo n
+  slug="$(port_slug "$onto")"
+  branch="$(task_branch "$task")"
+  pbranch="$branch--$slug"
+  wt="$(task_port_dir "$task" "$repo" "$slug")"
+
+  # Only commits travel. Work still uncommitted on the task branch is /pr's to
+  # commit first, so a task with nothing committed has nothing to port yet.
+  local tip own
+  own="$(task_base "$task" "$repo" 2>/dev/null || true)"
+  if ! tip="$(task_tip "$dir" "$branch")" \
+     || [ "$(git -C "$dir" rev-list --count "${own#*	}..$tip" 2>/dev/null || echo 0)" -eq 0 ]; then
+    fail "$repo  $branch has no commits yet - commit the task's work with /pr first, then port it"
+    return 1
+  fi
+  if [ -e "$wt" ]; then
+    if picking "$wt"; then
+      fail "$repo  a cherry-pick is stopped in $(rel "$wt") - resolve it and run git cherry-pick --continue there first"
+      return 1
+    fi
+    if [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+      fail "$repo  $(rel "$wt") has uncommitted changes - commit or clear them first"
+      return 1
+    fi
+    skip "$repo  port to $onto already open at $(rel "$wt")"
+  else
+    how="$(start_args "$dir" "$pbranch" "$onto" "$do_fetch")" \
+      || { fail "$repo  base ref '$onto' not found"; return 1; }
+    from="${how#*	}"
+    case "${how%%	*}" in
+      existing) add_args=("$wt" "$pbranch"); dim "$repo  reusing existing local branch $pbranch" ;;
+      track)    add_args=("$wt" --track -b "$pbranch" "$from"); dim "$repo  tracking existing $from" ;;
+      new)      add_args=("$wt" -b "$pbranch" "$from") ;;
+    esac
+    if [ "$dry" -eq 1 ]; then
+      ok "$repo  git -C repos/$repo worktree add ${add_args[*]}"
+    else
+      mkdir -p "$SPACES_DIR/$task"
+      if ! git -C "$dir" worktree add "${add_args[@]}" >/dev/null 2>&1; then
+        fail "$repo  worktree add failed"
+        git -C "$dir" worktree add "${add_args[@]}" 2>&1 | sed 's/^/      /' >&2 || true
+        rmdir "$SPACES_DIR/$task" 2>/dev/null || true
+        return 1
+      fi
+      task_port "$task" "$repo" "$slug" >/dev/null \
+        || printf 'port\t%s\t%s\t%s\t%s\t%s\n' "$repo" "$slug" "$onto" \
+             "$(git -C "$dir" rev-parse "$onto^{commit}")" "$pbranch" >>"$(task_meta "$task")"
+      ok "$repo  ${C_DIM}$(rel "$wt") on $pbranch from $onto${C_RESET}"
+      [ "$do_env" -eq 1 ] && copy_env_files "$dir" "$wt"
+    fi
+  fi
+
+  [ "$do_pick" -eq 1 ] || { dim "$repo  --no-pick: nothing carried"; return 0; }
+  # In a dry run the port branch may not exist yet: everything is pending.
+  todo="$(port_pending "$task" "$repo" "$pbranch" "$onto")" || {
+    fail "$repo  no recorded base for $repo in task $task - cannot tell which commits are the task's"
+    return 1
+  }
+  n="$(printf '%s' "$todo" | grep -c . || true)"
+  if [ "$n" -eq 0 ]; then
+    skip "$repo  every task commit is already on $pbranch"
+    return 0
+  fi
+  if [ "$dry" -eq 1 ]; then
+    ok "$repo  would cherry-pick -x $n commit(s):"
+    git -C "$dir" log --no-walk=unsorted --format='      %h %s' $todo
+    return 0
+  fi
+  if git -C "$wt" cherry-pick -x --empty=drop $todo >/dev/null 2>&1; then
+    ok "$repo  carried $n commit(s) onto $pbranch"
+    return 0
+  fi
+  local at
+  at="$(git -C "$wt" rev-parse --short CHERRY_PICK_HEAD 2>/dev/null || echo '?')"
+  printf 'conflict\t%s\t%s\t%s\n' "$repo" "$at" "$(rel "$wt")"
+  fail "$repo  conflict picking $at - resolve it in $(rel "$wt"), then git cherry-pick --continue"
+  git -C "$wt" diff --name-only --diff-filter=U 2>/dev/null | sed 's/^/      U /' >&2 || true
+  return 1
+}
+
+# port <task> [repos] --onto <ref>: the task's change, opened again against
+# another base. Never a new task - the port lives in the task's metadata, its
+# worktree under the task's space directory, its PR is opened by /pr --onto.
+cmd_port() {
+  local task="" repos_csv="" onto="" do_pick=1 do_fetch=1 do_env=1 dry=0
+
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --onto)     onto="${2:-}"; shift 2 ;;
+      --onto=*)   onto="${1#*=}"; shift ;;
+      --no-pick)  do_pick=0; shift ;;
+      --no-fetch) do_fetch=0; shift ;;
+      --no-env)   do_env=0; shift ;;
+      --dry-run)  dry=1; shift ;;
+      -h|--help)  usage; return 0 ;;
+      -*) die "unknown flag '$1'" ;;
+      *)
+        if   [ -z "$task" ];      then task="$1"
+        elif [ -z "$repos_csv" ]; then repos_csv="$1"
+        else die "unexpected argument '$1'"
+        fi
+        shift ;;
+    esac
+  done
+
+  [ -n "$task" ] || { usage; die "missing <task>"; }
+  [ -n "$onto" ] || die "missing --onto <ref> - the base the port is opened against, e.g. origin/dev"
+  task_exists "$task" || die "no task named '$task' - a port belongs to an open task; task.sh list shows them"
+
+  local repos repo
+  if [ -n "$repos_csv" ]; then repos="$(parse_repos "$repos_csv")"; else repos="$(task_repos "$task")"; fi
+  for repo in $repos; do
+    task_has_repo "$task" "$repo" \
+      || die "'$repo' is not in task '$task' - it has: $(task_repos "$task" | paste -sd, -)"
+  done
+  local own
+  for repo in $repos; do
+    own="$(task_base "$task" "$repo" 2>/dev/null || true)"
+    [ "${own%%	*}" != "$onto" ] || die "$repo  the task already starts from $onto - its PR goes there, it needs no port"
+  done
+
+  step "task ${C_BOLD}$task${C_RESET}  port onto ${C_BOLD}$onto${C_RESET}  branch ${C_BOLD}$(task_branch "$task")--$(port_slug "$onto")${C_RESET}"
+  [ "$dry" -eq 1 ] && info "    ${C_YELLOW}dry run - nothing will be written${C_RESET}"
+
+  local failed=0 made=0
+  for repo in $repos; do
+    port_repo "$task" "$repo" "$onto" "$do_pick" "$do_fetch" "$do_env" "$dry" \
+      && made=$((made + 1)) || failed=$((failed + 1))
+  done
+  info ""
+  if [ "$failed" -gt 0 ]; then
+    info "${C_RED}$failed repo(s) need attention${C_RESET}, $made ready"
+    return 1
+  fi
+  [ "$dry" -eq 1 ] && return 0
+  info "${C_GREEN}ready${C_RESET} - open the PR with /pr $task --onto $(port_slug "$onto")"
+  for repo in $repos; do dim "$repo@$(port_slug "$onto")  $(task_port_dir "$task" "$repo" "$(port_slug "$onto")")"; done
+}
+
 # ----------------------------------------------------------------- where --
 
 # The one question everything else asks. With a repo: its working directory.
@@ -411,6 +609,15 @@ cmd_where() {
   local task="${1:-}" repo="${2:-}" r
   [ -n "$task" ] || die "usage: task.sh where <task> [repo]"
   task_exists "$task" || die "no task named '$task' - task.sh list shows what is open"
+  # <repo>@<slug>: a port's worktree. The bare listing below keeps to the task's
+  # repos; task.sh report and list show its ports.
+  case "$repo" in
+    *@*)
+      task_port "$task" "${repo%%@*}" "${repo#*@}" >/dev/null \
+        || die "task '$task' has no port '$repo' - its ports: $(task_ports "$task" | awk -F'\t' '{print $1 "@" $2}' | paste -sd, -)"
+      task_port_dir "$task" "${repo%%@*}" "${repo#*@}"
+      return 0 ;;
+  esac
   if [ -n "$repo" ]; then
     task_has_repo "$task" "$repo" \
       || die "'$repo' is not in task '$task' - it has: $(task_repos "$task" | paste -sd, -). Add it with task.sh start $task $repo"
@@ -512,6 +719,20 @@ cmd_list() {
       fi
       printf '  %-12s %-32s %s\n' "$repo" "$branch" "$dirty"
     done
+    local prepo pslug pref psha pbranch
+    while IFS='	' read -r prepo pslug pref psha pbranch; do
+      [ -n "$prepo" ] || continue
+      wt="$(task_port_dir "$task" "$prepo" "$pslug")"
+      if [ ! -e "$wt/.git" ]; then
+        printf '  %-12s %-32s %s\n' "$prepo@$pslug" "$pbranch" "${C_RED}missing${C_RESET}"
+      elif picking "$wt"; then
+        printf '  %-12s %-32s %s\n' "$prepo@$pslug" "$pbranch" "${C_RED}cherry-pick stopped${C_RESET}"
+      elif [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+        printf '  %-12s %-32s %s\n' "$prepo@$pslug" "$pbranch" "${C_YELLOW}dirty${C_RESET}"
+      else
+        printf '  %-12s %-32s %s\n' "$prepo@$pslug" "$pbranch" "${C_DIM}clean, port onto $pref${C_RESET}"
+      fi
+    done <<<"$(task_ports "$task")"
   done
   [ "$found" -eq 1 ] || info "no open tasks"
 }
@@ -565,7 +786,7 @@ cmd_report() {
   printf 'branch\t%s\n' "$(task_branch "$task")"
   printf 'created\t%s\n' "$(task_field "$task" created)"
 
-  local wt repo branch base base_ref base_sha head upstream ahead behind unpushed dirty
+  local wt repo base base_ref base_sha
   for repo in $(task_repos "$task"); do
     wt="$(task_workdir "$task" "$repo")"
     printf '\nrepo\t%s\n' "$repo"
@@ -574,9 +795,6 @@ cmd_report() {
       printf 'missing\tno checkout at %s\n' "$(rel "$wt")"
       continue
     fi
-    branch="$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
-    head="$(git -C "$wt" rev-parse --short HEAD 2>/dev/null || echo '?')"
-
     base="$(task_base "$task" "$repo" 2>/dev/null || true)"
     base_ref="${base%%	*}"; base_sha="${base#*	}"
     [ -n "$base" ] || { base_ref=""; base_sha=""; }
@@ -585,7 +803,37 @@ cmd_report() {
       base_sha="$(git -C "$wt" merge-base HEAD origin/main 2>/dev/null || echo '')"
       [ -n "$base_sha" ] && base_ref="${base_ref:-origin/main (inferred)}"
     fi
+    report_checkout "$wt" "$base_ref" "$base_sha"
+  done
 
+  # Ports: the same facts, measured from the port's own base, plus what of the
+  # task it does not carry yet. A port block starts with `port`, never `repo`,
+  # so a reader that walks repo blocks is not handed a second copy of a repo.
+  local prepo pslug pref psha pbranch pending
+  while IFS='	' read -r prepo pslug pref psha pbranch; do
+    [ -n "$prepo" ] || continue
+    wt="$(task_port_dir "$task" "$prepo" "$pslug")"
+    printf '\nport\t%s@%s\n' "$prepo" "$pslug"
+    printf 'repo\t%s\nonto\t%s\n' "$prepo" "$pref"
+    printf 'workdir\t%s\n' "$(rel "$wt")"
+    if [ ! -e "$wt/.git" ]; then
+      printf 'missing\tno checkout at %s\n' "$(rel "$wt")"
+      continue
+    fi
+    picking "$wt" && printf 'picking\t%s\n' "$(git -C "$wt" rev-parse --short CHERRY_PICK_HEAD)"
+    pending="$(port_pending "$task" "$prepo" "$pbranch" "$pref" 2>/dev/null | grep -c . || true)"
+    printf 'pending\t%s\n' "${pending:-0}"
+    report_checkout "$wt" "$pref" "$(git -C "$wt" merge-base HEAD "$pref" 2>/dev/null || echo "$psha")"
+  done <<<"$(task_ports "$task")"
+}
+
+# The facts about one working directory, for report: branch, base, what is
+# uncommitted, unpushed, and changed since <base sha>.
+report_checkout() {
+  local wt="$1" base_ref="$2" base_sha="$3" branch head upstream ahead behind unpushed dirty
+  branch="$(git -C "$wt" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?')"
+  head="$(git -C "$wt" rev-parse --short HEAD 2>/dev/null || echo '?')"
+  {
     printf 'branch\t%s\n' "$branch"
     printf 'base\t%s\t%s\n' "${base_ref:-unknown}" "$(printf '%.9s' "${base_sha:-unknown}")"
     printf 'head\t%s\n' "$head"
@@ -613,10 +861,35 @@ cmd_report() {
       git -C "$wt" diff --name-status "$base_sha"..HEAD 2>/dev/null \
         | sed 's/^/file\t/' || true
     fi
-  done
+  }
 }
 
 # ---------------------------------------------------------------- finish --
+
+# A port's worktree goes with the task. Its branch is never a source branch -
+# nothing starts from it - so --delete-branch takes it too.
+finish_port() {
+  local task="$1" repo="$2" slug="$3" pbranch="$4" del_branch="$5" force="$6"
+  local dir="$REPOS_DIR/$repo" wt rm_args
+  wt="$(task_port_dir "$task" "$repo" "$slug")"
+  if [ -e "$wt" ]; then
+    [ "$force" -eq 1 ] && picking "$wt" && git -C "$wt" cherry-pick --abort >/dev/null 2>&1
+    rm_args=(worktree remove "$wt")
+    [ "$force" -eq 1 ] && rm_args=(worktree remove --force "$wt")
+    if ! git -C "$dir" "${rm_args[@]}" >/dev/null 2>&1; then
+      fail "$repo@$slug  worktree remove failed"
+      return 1
+    fi
+    ok "$repo@$slug  port worktree removed"
+  fi
+  if [ "$del_branch" -eq 1 ]; then
+    if git -C "$dir" branch -D "$pbranch" >/dev/null 2>&1; then
+      dim "$repo@$slug  deleted branch $pbranch (local only)"
+    else
+      warn "$repo@$slug  could not delete branch $pbranch"
+    fi
+  fi
+}
 
 finish_space_repo() {
   local task="$1" repo="$2" del_branch="$3" force="$4"
@@ -701,7 +974,7 @@ cmd_finish() {
 
   [ -n "$task" ] || die "missing <task>"
   task_exists "$task" || die "no task named '$task' - task.sh list shows what is open"
-  local isolation repos repo wt failed=0
+  local isolation repos repo wt failed=0 prepo pslug pref psha pbranch
   isolation="$(task_isolation "$task")"
   if [ -n "$repos_csv" ]; then repos="$(parse_repos "$repos_csv")"; else repos="$(task_repos "$task")"; fi
 
@@ -727,12 +1000,42 @@ cmd_finish() {
         fi
       fi
     done
+    # A port of a repo being finished is checked the same way.
+    while IFS='	' read -r prepo pslug pref psha pbranch; do
+      [ -n "$prepo" ] || continue
+      case " $(printf '%s ' $repos)" in *" $prepo "*) ;; *) continue ;; esac
+      wt="$(task_port_dir "$task" "$prepo" "$pslug")"
+      [ -e "$wt/.git" ] || continue
+      if picking "$wt"; then
+        fail "$prepo@$pslug  a cherry-pick is stopped half way"
+        blocked=$((blocked + 1))
+      elif [ -n "$(git -C "$wt" status --porcelain 2>/dev/null)" ]; then
+        fail "$prepo@$pslug  has uncommitted changes"
+        blocked=$((blocked + 1))
+      fi
+      if [ "$del_branch" -eq 1 ]; then
+        unpushed="$(git -C "$wt" rev-list --count HEAD --not --remotes 2>/dev/null || echo 0)"
+        if [ "$unpushed" -gt 0 ]; then
+          fail "$prepo@$pslug  $unpushed commit(s) not pushed to any remote"
+          blocked=$((blocked + 1))
+        fi
+      fi
+    done <<<"$(task_ports "$task")"
     if [ "$blocked" -gt 0 ]; then
       info ""
       info "nothing changed. Push or stash that work, or re-run with --force to discard it."
       return 1
     fi
   fi
+
+  # Ports first: a port worktree sits inside spaces/<task>/, which a space
+  # task's own teardown removes once it is empty.
+  while IFS='	' read -r prepo pslug pref psha pbranch; do
+    [ -n "$prepo" ] || continue
+    case " $(printf '%s ' $repos)" in *" $prepo "*) ;; *) continue ;; esac
+    finish_port "$task" "$prepo" "$pslug" "$pbranch" "$del_branch" "$force" || failed=$((failed + 1))
+  done <<<"$(task_ports "$task")"
+  [ "$failed" -eq 0 ] || return 1
 
   for repo in $repos; do
     if [ "$isolation" = space ]; then
@@ -789,6 +1092,10 @@ cmd_slash() {
       printf 'mode\tlist\n\n'
       cmd_list "$@"
       ;;
+    port)
+      printf 'mode\tport\n\n'
+      cmd_port "$@"
+      ;;
     where)
       printf 'mode\twhere\n\n'
       cmd_where "$@"
@@ -806,7 +1113,7 @@ cmd_slash() {
       ;;
     *)
       printf 'mode\terror\n\n'
-      die "unknown command '$sub' - use start, finish, list, where, repos, or config"
+      die "unknown command '$sub' - use start, port, finish, list, where, repos, or config"
       ;;
   esac
 }
@@ -816,6 +1123,7 @@ cmd_slash() {
 case "${1:-}" in
   ""|-h|--help) usage ;;
   start|add|new)    shift; cmd_start "$@" ;;
+  port)             shift; cmd_port "$@" ;;
   where)            shift; cmd_where "$@" ;;
   root)             printf '%s\n' "$ROOT" ;;
   list|ls)          shift; cmd_list "$@" ;;
@@ -825,5 +1133,5 @@ case "${1:-}" in
   logs)             shift; cmd_logs ;;
   finish|remove|rm) shift; cmd_finish "$@" ;;
   slash)            shift; cmd_slash "$@" ;;
-  *) usage; die "unknown command '$1' - use start, where, list, report, finish, repos, or config" ;;
+  *) usage; die "unknown command '$1' - use start, port, where, list, report, finish, repos, or config" ;;
 esac

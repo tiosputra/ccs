@@ -135,6 +135,15 @@ the same thing in this workspace. Everything under `.claude/` calls it a
 | Supporting files | `tasks/<YYYY-MM-DD>_<task>/<name>` — anything else the task produces |
 | Epic (a `/build-epic` task) | `epic.md`, `prds/<id>-<slug>.md`, `queue.json`, `NOTES.md`, `plans/<id>-m<n>.md`, `evidence/<id>-m<n>.md` in the same directory, instead of `prd.md` and `plan.md` |
 | Pull request | one per repo in the task, branch `<prefix>/<task>` -> the source branch |
+| Port | `task.sh port <task> <repo> --onto <ref>` — worktree `spaces/<task>/<repo>@<slug>`, branch `<prefix>/<task>--<slug>`, its PR by `/pr <task> --onto <slug>`, its notes in the task's `log.md` |
+
+**A change that must land on a second base is a port, never a new task.** "PR to
+main and dev", a fix a release branch needs too: the task's commits are carried
+onto the other base by `task.sh port`, and the port lives inside the task — its
+metadata, its space directory, its `log.md`, its `/task finish`. Never start a
+`merge-<task>-<base>` task for it. A whole branch merged into another (`main`
+into `dev`, a release into the next) is not a task at all: that is `/sync`, which
+works under `tmp/sync/` and leaves one line in `release/syncs.md`.
 
 Pick the task name once, in kebab-case, at `/plan-prd` (or at `/task start`) and
 never rename it mid-flight.
